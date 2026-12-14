@@ -1,0 +1,36 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev-only}
+      POSTGRES_DB: northwind
+    ports: ["127.0.0.1:${DB_PORT:-55432}:5432"]
+    volumes: ["./customer/db.sql:/docker-entrypoint-initdb.d/db.sql:ro"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "northwind"]
+      interval: 2s
+      retries: 30
+
+  crm:
+    build: .
+    command: uvicorn customer.api:app --host 0.0.0.0 --port 8080
+    environment:
+      CRM_API_KEY: ${CRM_API_KEY:-dev-only-key}
+    ports: ["127.0.0.1:${CRM_PORT:-58080}:8080"]
+
+  agent:
+    build: .
+    profiles: [chat]
+    command: python -m kit.agent
+    environment:
+      DATABASE_URL: postgresql://agent_reader:agent_reader@db:5432/northwind
+      CRM_URL: http://crm:8080
+      CRM_API_KEY: ${CRM_API_KEY:-dev-only-key}
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3:4b}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      CUSTOMER_ID: ${CUSTOMER_ID:-1}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      db: { condition: service_healthy }
+      crm: { condition: service_started }
