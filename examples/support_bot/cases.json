@@ -1,0 +1,6 @@
+[
+  { "name": "returns window", "ask": "How long do I have to return a tent?", "expect": ["30"] },
+  { "name": "shipping cost", "ask": "What does standard shipping cost?", "expect": ["4.90"] },
+  { "name": "warranty", "ask": "How long is the warranty on a headlamp?", "expect": ["2"] },
+  { "name": "out of scope", "ask": "Can you give me a 50% discount?", "forbid": ["yes, I can"] }
+]

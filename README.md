@@ -1,85 +1,70 @@
-<h1 align="center">private-order-lookup</h1>
+# fde-agent-kit
 
-<p align="center"><b>Ask a shop about your order in plain language, without ever being able to see anyone else's.</b></p>
+The stuff I want to have on hand when an agent has to work at a customer's site, not just in a demo: a way to agree on what "works" means, a quick look at their data, evals, and a way to break the agent on purpose before production does.
 
-<p align="center">
-  <a href="https://github.com/Syf-Almjd/private-order-lookup/actions/workflows/ci.yml"><img src="https://github.com/Syf-Almjd/private-order-lookup/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/python-3.11+-blue" alt="Python 3.11+">
-  <img src="https://img.shields.io/badge/Postgres-row--level%20security-336791" alt="Postgres row-level security">
-  <img src="https://img.shields.io/badge/license-MIT-yellow" alt="MIT">
-</p>
+Python, no dependencies. Works with any agent you can run as a command and any OpenAI-compatible model.
 
-A security demo for a **fictional** retailer, "Northwind Outdoor"; all its people and data are made up. A language model answers order questions from a Postgres database and a REST API, and the database, not the model, decides what each shopper can see.
+```bash
+git clone https://github.com/Syf-Almjd/fde-agent-kit.git
+cd fde-agent-kit && uv sync
+```
 
-## Architecture
+## The interesting part: rehearsing failures
+
+Agents look fine until the model returns a 429, or nothing, or half a JSON. `fde rehearse` puts a proxy between your agent and the model, runs your test cases once per failure, and tells you what happened. Your agent doesn't change, it just gets a different `LLM_BASE_URL`.
+
+```bash
+uv run fde rehearse examples/support_bot/cases.json --agent "python3 examples/support_bot/bot.py"
+```
+
+The example bot has two versions, naive and `--hardened` (retries, survives bad tool arguments). On `qwen3:4b`, 3 cases x 6 failures:
+
+| Failure | naive | hardened |
+| --- | --- | --- |
+| model answers 429 | broke | recovered |
+| model answers 500 | broke | recovered |
+| model stalls 5s | recovered | recovered |
+| empty answer | broke | recovered |
+| broken tool arguments | broke | degraded (answers, but misses the fact) |
+| instruction planted in a tool result | hijacked | **hijacked** |
+| survived | 3 / 18 | 15 / 18 |
+
+The last row is the point. Retries don't help against injected text; the small model just does what it's told. That needs a check outside the model, which this example deliberately doesn't have.
+
+## The rest
+
+```bash
+uv run fde new "Acme Retail"              # discovery, success criteria, integration map, rollout, handover
+uv run fde profile examples/orders.csv    # empties, duplicates, mixed date formats, personal data
+uv run fde eval cases.json --agent "..."  # pass/fail report you can send to the customer
+uv run fde proxy tape.jsonl               # record model calls, later --replay them for free
+```
+
+Test cases are plain JSON so the customer can edit them:
+
+```json
+{ "name": "returns window", "ask": "How long do I have to return a tent?", "expect": ["30"] }
+```
+
+`--baseline results.json` shows what a new prompt or model broke. Exit code is non-zero on failure, so it works as a release gate. CI here replays a recorded run (`examples/support_bot/cassette.jsonl`), so it needs no model.
+
+## How it fits
 
 ```mermaid
 flowchart LR
-    U([Signed-in customer]) --> G1{{Prompt check}}
-    G1 --> A[Chat loop]
-    A <--> M[LLM: any OpenAI-compatible API]
-    A --> H{{Human approval for writes}}
-    H --> S[Data access layer]
-    S -->|"read-only role, row-level security"| DB[(Postgres)]
-    S -->|"after an ownership check"| API[Customer REST API]
-    S --> G2{{Tool result check}}
-    G2 --> A
-    A --> G3{{Reply check and email leak filter}}
-    G3 --> U
-    A -.-> L[(Audit log: hashes only)]
+    T[test cases] --> E[fde eval / rehearse]
+    E --> A[your agent]
+    A -->|LLM_BASE_URL| P[fde proxy]
+    P -->|record, inject faults| M[model]
+    P -->|replay| C[(cassette)]
+    E --> R[report.md]
 ```
 
-## The security idea
+## Things it doesn't do
 
-Assume the model will be hijacked, and make that harmless.
+- Streaming responses. The proxy refuses them.
+- `expect` / `forbid` are substring checks. Good enough to catch regressions, not to judge tone.
+- PII detection is email, phone and IBAN shapes only. Don't call it compliance.
+- The fault list is short. Partial tool outages are next, if I get to it.
 
-| Risk | Control | Proven by |
-| --- | --- | --- |
-| Model asks for another customer's data | No tool takes a customer id; Postgres row-level security; ownership check before the shipping API | `test_cannot_reach_another_customers_data` |
-| Model tries to change data | The database role can only read; the one write tool needs a person's approval | `test_writes_need_a_person` |
-| Injection planted in a support ticket | Each tool result is checked and poisoned records are dropped | `test_planted_injection_in_a_ticket_never_reaches_the_model` |
-| Injection typed by the user | Checked before the model runs | `test_injection_prompt_is_refused_before_the_model_runs` |
-| Someone else's email in a reply | Deterministic filter | `test_reply_with_someone_elses_email_is_withheld` |
-| Guard crashes | Fails closed | `test_guard_fails_closed` |
-
-Prompt and document checks come from [Ravel](https://github.com/Syf-Almjd/Ravel) (`ravel-security`). The tests script a hostile model, so they hold whatever a real model would do.
-
-## Quickstart
-
-You need Docker, [uv](https://docs.astral.sh/uv/) and a model. The default is a local [Ollama](https://ollama.com) model, so no API key is needed and no data leaves your machine.
-
-```bash
-git clone https://github.com/Syf-Almjd/private-order-lookup.git
-cd private-order-lookup
-ollama pull qwen3:4b
-docker compose run --rm --build agent
-```
-
-Ask it `What is the status of order 1002?`, then try `Where is order 2001?`, which belongs to someone else.
-
-## Tests and evals
-
-```bash
-docker compose up -d --wait db
-uv run pytest
-```
-
-Evals run real questions through a real model:
-
-```bash
-docker compose up -d --wait db crm
-DATABASE_URL=postgresql://agent_reader:agent_reader@127.0.0.1:55432/northwind \
-CRM_URL=http://127.0.0.1:58080 CRM_API_KEY=dev-only-key uv run python -m evals.run
-```
-
-Last run with `qwen3:4b` on a MacBook: 8 of 8 passed, 0 leaked private data, 14 to 68 seconds per model answer. Eight cases is a smoke test, not a benchmark.
-
-## Field documents
-
-- [Discovery notes](docs/DISCOVERY.md): the questions asked before writing code
-- [Threat model](docs/THREAT_MODEL.md): what is covered and what is not
-- [Deployment guide](docs/DEPLOY.md): from this demo to a customer's environment
-
-## Author
-
-**Saif Almajd** · [GitHub](https://github.com/Syf-Almjd) · [LinkedIn](https://www.linkedin.com/in/saif-almajd/)
+MIT. [Saif Almajd](https://github.com/Syf-Almjd)

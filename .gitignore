@@ -2,6 +2,6 @@
 __pycache__/
 .pytest_cache/
 .ruff_cache/
-*.jsonl
-.env
-evals/last-run.json
+report.md
+results.json
+engagements/

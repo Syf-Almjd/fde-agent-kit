@@ -1,27 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
-name = "private-order-lookup"
-version = "0.1.0"
-description = "Plain-language order lookup where the database decides what each shopper can see"
+name = "fde-agent-kit"
+version = "1.0.0"
+description = "A forward deployed engineer's kit for agent engagements: scaffold, profile the customer's data, and prove the agent works"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
-dependencies = [
-    "fastapi>=0.115",
-    "httpx>=0.28",
-    "mcp>=2.3,<3",
-    "psycopg[binary]>=3.2",
-    "ravel-security>=0.2,<0.3",
-    "uvicorn>=0.34",
-]
+dependencies = []
+
+[project.scripts]
+fde = "fde.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["fde"]
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8"]
 
-[tool.uv]
-package = false
-
 [tool.pytest.ini_options]
-pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.ruff]

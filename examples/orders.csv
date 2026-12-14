@@ -1,0 +1,5 @@
+order_id,customer_email,total,created,note
+1001,amina@example.com,249.00,2026-03-01,
+1002,luca@example.com,39.90,01/03/2026,gift
+1002,luca@example.com,39.90,01/03/2026,gift
+1003,,179.50,2026-03-04,

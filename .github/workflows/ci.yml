@@ -16,6 +16,10 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff format --check .
       - run: uv run ruff check .
-      - run: docker compose up -d --wait db
       - run: uv run pytest -q
-      - run: docker compose build
+      # the whole eval against a recorded run: no model, no key, no cost
+      - run: |
+          uv run fde proxy examples/support_bot/cassette.jsonl --replay &
+          sleep 3
+          LLM_BASE_URL=http://127.0.0.1:8787/v1 uv run fde eval examples/support_bot/cases.json \
+            --agent "python3 examples/support_bot/bot.py --hardened"
