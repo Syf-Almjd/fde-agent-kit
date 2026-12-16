@@ -68,5 +68,3 @@ flowchart LR
 - The fault list is short. Partial tool outages are next, if I get to it.
 
 MIT. [Saif Almajd](https://github.com/Syf-Almjd)
-
-Other things of mine: [Ravel](https://github.com/Syf-Almjd/Ravel), [webhook-relay](https://github.com/Syf-Almjd/webhook-relay), [agentic-clean-coded](https://github.com/Syf-Almjd/agentic-clean-coded).
